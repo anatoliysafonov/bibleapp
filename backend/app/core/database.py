@@ -1,13 +1,15 @@
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from sqlalchemy import URL
 
+from app.core.config import settings
+
 DATABASEURL = URL.create(
-    drivername="postgresql+asyncpg",
-    host="aws-0-eu-west-1.pooler.supabase.com",
-    password="Volopas.731",
-    port=5432,
-    database="postgres",
-    username="postgres.ovaayqbknadxmleykeva",
+    drivername = settings.drivername,
+    host = settings.host,
+    password = settings.password,
+    port = settings.port,
+    database = settings.database,
+    username = settings.username,
 )
 
 async_engine = create_async_engine(DATABASEURL, echo=False)
