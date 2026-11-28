@@ -1,0 +1,30 @@
+# Секрети (.env.example комітимо)
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Node / React
+node_modules/
+dist/
+build/
+.vite/
+npm-debug.log*
+
+# Редактор і система
+.vscode/
+.idea/
+.DS_Store
+
+# Логи
+*.log
+
+check_db.py
