@@ -1,5 +1,3 @@
-from typing import Any
-
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -12,7 +10,7 @@ async def code2name(code: int, async_session: AsyncSession) -> Code2TextModel | 
     stmt = select(Book).where(Book.id == book_id)
     result = await async_session.execute(stmt)
     book = result.scalar_one_or_none()
-    
+
     if book is None:
         return None
 
