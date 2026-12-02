@@ -4,7 +4,8 @@ from sqlalchemy import select
 
 from app.core.database import get_async_db
 from app.models.verse import Verse
-from app.schemas.chapter_verse_response import ChapterResponseModel, VerseResponseModel
+from app.models.book import Book
+from app.schemas.chapter_verse_response import ChapterResponseModel, VerseResponseModel, AllBooksResposeModel, MainpageBooksInfoResponseModel
 
 book_router = APIRouter(prefix = "/book")
 
@@ -42,3 +43,23 @@ async def get_verse_by_code(code: str = Query(), session = Depends(get_async_db)
             detail = "Verse not found"
         ) 
     return VerseResponseModel(text=verse.text)
+
+
+@book_router.get("/books", status_code=status.HTTP_200_OK, response_model=AllBooksResposeModel)
+async def get_all_books(async_session  = Depends(get_async_db)) -> AllBooksResposeModel:
+    query = select(Book).order_by(Book.id)
+    result = await async_session.execute(query)
+    books = result.scalars().all()
+    if not books:
+        raise HTTPException(status_code=404, detail='Books not found')
+    AllBooksInfo = []
+    for book in books:
+        data = MainpageBooksInfoResponseModel(
+            id=book.id,
+            name=book.name,
+            short_name=book.short_name,
+            chapters_count=book.chapters_count,
+            testament="Старий Завіт" if book.id < 40 else "Новий Завіт"
+        )
+        AllBooksInfo.append(data)
+    return AllBooksResposeModel(books=AllBooksInfo)
