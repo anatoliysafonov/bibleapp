@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     host: str   
     database: str
     username: str
+    access_key: str
+    refresh_key: str
 
     model_config = SettingsConfigDict(
         env_file=".env",

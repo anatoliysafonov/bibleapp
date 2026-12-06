@@ -1,8 +1,8 @@
-"""First. Added model Verse
+"""Initial migration
 
-Revision ID: 23857b00ce48
+Revision ID: 1b834fd4fe1d
 Revises: 
-Create Date: 2026-11-29 17:47:13.299652
+Create Date: 2026-12-05 19:45:50.303461
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '23857b00ce48'
+revision: str = '1b834fd4fe1d'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
