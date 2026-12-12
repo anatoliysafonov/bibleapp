@@ -1,20 +1,39 @@
 from fastapi import APIRouter, status, Depends, Query, HTTPException
 
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
 
 from pwdlib import PasswordHash
+import jwt
 
 from app.core.database import get_async_db
 from app.models.models import User
 
 import app.services.security as security
-from app.services.create_tokens import create_access_token, create_refresh_token
-from app.schemas.user import UserRegisterModel, UserResponseModel, LoginModel, TokenResponse
-from app.repositories.user import get_user_by_email
+
+from app.services.create_tokens import (
+    create_access_token, 
+    create_refresh_token, 
+    verify_refresh_token, 
+    verify_access_token,
+)
+from app.schemas.user import (
+    LoginModel,
+    TokenResponse,
+    UserRegisterModel, 
+    UserResponseModel,
+    UserShortResponseModel,
+    RefreshTokenRequest,
+    AccessTokenResponse,
+)
+
+from app.repositories.user import get_user_by_email, get_user_by_id
 
 from app.core.config import settings
+
+bearer_scheme = HTTPBearer()
 
 auth_router = APIRouter(prefix="/auth", tags=["AUTH"])
 
@@ -59,3 +78,41 @@ async def login(form: LoginModel, session: AsyncSession = Depends(get_async_db))
         refresh_token = refresh_token,
         token_type = "bearer"
     )
+
+
+@auth_router.get("/refresh", response_model=AccessTokenResponse)
+async def release_access_token(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme), session: AsyncSession = Depends(get_async_db)) -> AccessTokenResponse:
+    try:
+
+        token = credentials.credentials
+        sub = verify_refresh_token(token=token)
+    except jwt.InvalidTokenError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token is not valid"
+        )
+
+    user = await get_user_by_id(id=sub, session=session)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found"
+        )
+    new_token = create_access_token(sub=sub)
+    return AccessTokenResponse(access_token=new_token)
+
+
+@auth_router.get("/me", response_model=UserShortResponseModel, status_code=status.HTTP_200_OK)
+async def get_current_user(
+                            credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme), 
+                            session: AsyncSession = Depends(get_async_db)
+                          ):
+    token = credentials.credentials
+    sub = verify_access_token(token)
+    user = await get_user_by_id(id=sub, session=session)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    return UserShortResponseModel.model_validate(user)
