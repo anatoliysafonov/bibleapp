@@ -43,3 +43,10 @@ class RefreshTokenRequest(BaseModel):
 class AccessTokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class PasswordChageModel(BaseModel):
+    old_password: str
+    new_password: str
+
+    
