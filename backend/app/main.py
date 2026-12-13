@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from app.services.redis import RedisClient
+from app.services.redis_session import RedisClient
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
