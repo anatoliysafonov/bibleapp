@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_db
-from app.core.redis import redis_close_jwt_session, redis_start_jwt_session
+from app.core.redis import redis_close_jwt_session
 from app.models.models import User
 from app.repositories.user import get_user_by_email, get_user_by_id
 from app.schemas.user import (
@@ -29,6 +29,7 @@ from app.services.token import (
     create_access_token,
     create_refresh_token,
     get_user_sub_from_jwt,
+    verify_token,
 )
 from app.services import security
 
@@ -83,14 +84,9 @@ async def login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Wrong chedentioals",
         )
-    nonce = token_hex(16)
-    access_token = create_access_token(user.id, nonce=nonce)
-    refresh_token = create_refresh_token(user.id, nonce=nonce)
-
-    await redis_start_jwt_session(
-        redis_client=request.app.state.redis,
-        refresh_token=refresh_token,
-    )
+    session_id = token_hex(16)
+    access_token = create_access_token(user.id, session_id = session_id)
+    refresh_token = create_refresh_token(user.id, session_id = session_id)
 
     return TokenResponse(
         access_token=access_token,
@@ -102,36 +98,36 @@ async def login(
 @auth_router.post("/refresh", response_model=AccessTokenResponse)
 async def release_access_token(
     request: Request,
-    access_token: str = Header(),
-    subtoken: tuple = Depends(get_user_sub_from_jwt),
+    refresh_token: str = Header(),
+    payload: dict = Depends(get_user_sub_from_jwt),
     session: AsyncSession = Depends(get_async_db),
 ) -> AccessTokenResponse:
-    sub, _ = subtoken
-    user = await get_user_by_id(id=sub, session=session)
+    _ = verify_token(refresh_token, token_type='refresh')
+    sub = int(payload.get('sub'))
+    user = await get_user_by_id(id = sub, session=session)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found",
         )
-
-    new_token = create_access_token(sub=sub)
+    session_id = payload.get('session_id')
+    new_token = create_access_token(sub = sub, session_id=session_id)
     await redis_close_jwt_session(
-        redis_client=request.app.state.redis,
-        access_token=access_token,
+        redis_client = request.app.state.redis,
+        access_token = payload['token'],
     )
     return AccessTokenResponse(access_token=new_token)
 
 
-@auth_router.get(
-    "/me",
+@auth_router.get("/me",
     response_model=UserShortResponseModel,
     status_code=status.HTTP_200_OK,
 )
 async def get_current_user(
-    subtoken: tuple = Depends(get_user_sub_from_jwt),
+    payload: dict = Depends(get_user_sub_from_jwt),
     session: AsyncSession = Depends(get_async_db),
 ):
-    sub, *_= subtoken
+    sub = int(payload.get("sub"))
     user = await get_user_by_id(id=sub, session=session)
     if user is None or user.is_active is False:
         raise HTTPException(
@@ -146,11 +142,12 @@ async def get_current_user(
 async def change_password(
     form: PasswordChageModel,
     request: Request,
-    subtoken: tuple = Depends(get_user_sub_from_jwt),
+    payload: dict = Depends(get_user_sub_from_jwt),
     session: AsyncSession = Depends(get_async_db),
 ):
-    sub, token, _ = subtoken
-    user = await get_user_by_id(id=sub, session=session)
+    sub = int(payload.get('sub'))
+    token:str = payload.get('token')
+    user = await get_user_by_id(id = sub, session=session)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
