@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_db
-from app.core.redis import redis_close_jwt_session
+from app.services.redis_session import redis_close_jwt_session
 from app.models.models import User
 from app.repositories.user import get_user_by_email, get_user_by_id
 from app.schemas.user import (
@@ -99,24 +99,31 @@ async def login(
 async def release_access_token(
     request: Request,
     refresh_token: str = Header(),
-    payload: dict = Depends(get_user_sub_from_jwt),
+    access_payload: dict = Depends(get_user_sub_from_jwt),
     session: AsyncSession = Depends(get_async_db),
 ) -> AccessTokenResponse:
-    _ = verify_token(refresh_token, token_type='refresh')
-    sub = int(payload.get('sub'))
+    refresh_payload = verify_token(refresh_token, token_type='refresh')
+    sub = int(refresh_payload.get('sub'))
     user = await get_user_by_id(id = sub, session=session)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found",
         )
-    session_id = payload.get('session_id')
+    session_id = refresh_payload.get('session_id')
+    if refresh_payload.get('session_id') != access_payload.get('session_id') or  \
+       refresh_payload.get('sub') != access_payload.get('sub'):
+            
+            raise HTTPException (
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Access denided"
+            )
     new_token = create_access_token(sub = sub, session_id=session_id)
     await redis_close_jwt_session(
         redis_client = request.app.state.redis,
-        access_token = payload['token'],
+        access_token = access_payload['token'],
     )
-    return AccessTokenResponse(access_token=new_token)
+    return AccessTokenResponse(access_token = new_token)
 
 
 @auth_router.get("/me",
