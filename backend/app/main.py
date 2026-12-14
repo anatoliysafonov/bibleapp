@@ -9,7 +9,9 @@ async def lifespan(app: FastAPI):
     client_started = redis_client.get_client()
     await client_started.ping()
     app.state.redis = client_started
+
     yield
+    
     await redis_client.close()
 
 from app.api.v1.auth import auth_router

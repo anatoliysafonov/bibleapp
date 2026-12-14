@@ -50,3 +50,7 @@ class PasswordChageModel(BaseModel):
     new_password: str
 
     
+
+class PasswordForgotModel(BaseModel):
+    email: EmailStr
+    

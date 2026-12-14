@@ -1,4 +1,5 @@
-from secrets import token_hex
+from secrets import token_hex, token_urlsafe
+import hashlib
 
 from fastapi import (
     APIRouter,
@@ -11,6 +12,9 @@ from fastapi import (
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import EmailStr
+
+from app.services.email import EmailService
 
 from app.core.database import get_async_db
 from app.services.redis_session import redis_close_jwt_session
@@ -24,6 +28,7 @@ from app.schemas.user import (
     UserRegisterModel,
     UserResponseModel,
     UserShortResponseModel,
+    PasswordForgotModel,
 )
 from app.services.token import (
     create_access_token,
@@ -200,3 +205,5 @@ async def logout(
         redis_client=request.app.state.redis,
         access_token=token,
     )
+
+
