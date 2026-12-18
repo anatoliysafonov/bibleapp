@@ -1,40 +1,42 @@
+import time
+
 import redis.asyncio as redis
+from fastapi import HTTPException, status
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-import jwt
 
-from fastapi import HTTPException, status
 from app.core.config import settings
+from app.services.token import TokenType, verify_token
 
 
-class RedisClient():
+class RedisClient:
     def __init__(self):
-        self.client = redis.Redis(host=settings.redis_host, port=settings.redis_port, decode_responses=True)
+        self.client = redis.Redis(
+            host=settings.redis_host,
+            port=settings.redis_port,
+            decode_responses=True,
+        )
 
-    def get_client(self):
+    def get_client(self) -> Redis:
         return self.client
 
-    async def close(self):
+    async def close(self) -> None:
         await self.client.aclose()
 
 
+async def redis_close_jwt_session(
+    redis_client: Redis,
+    token: str,
+    token_type: TokenType = "access",
+) -> bool | None:
+    """True: сесію щойно закрито. None: вона вже була закрита."""
+    payload = verify_token(token, token_type)
+    ttl = payload["session_exp"] - int(time.time())
 
-async def redis_close_jwt_session(redis_client: Redis, access_token: str) -> None:
-    payload = jwt.decode(
-            access_token,
-            settings.access_key,
-            algorithms=["HS256"]
-        )
-    session_id = payload["session_id"]
-    signature = access_token.split(".")[2]
     try:
-        await redis_client.set(
-            signature,
-           f"{session_id}",
-            ex = 15 * 60
-        )
+        return await redis_client.set(payload["session_id"], 1, ex=ttl, nx=True)
     except RedisError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Redis is not ready"
+            detail="Redis is not ready",
         )
