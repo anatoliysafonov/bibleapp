@@ -27,10 +27,9 @@ class RedisClient:
 async def redis_close_jwt_session(
     redis_client: Redis,
     token: str,
-    token_type: TokenType = "access",
 ) -> bool | None:
     """True: сесію щойно закрито. None: вона вже була закрита."""
-    payload = verify_token(token, token_type)
+    payload = verify_token(token, "refresh")
     ttl = payload["session_exp"] - int(time.time())
 
     try:

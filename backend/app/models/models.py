@@ -34,4 +34,5 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(TEXT)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     is_active: Mapped[bool]= mapped_column (BOOLEAN, server_default=text("true"), nullable=False)
+    token_version: Mapped[int] = mapped_column(INTEGER, nullable=False, server_default = text("1"))
 

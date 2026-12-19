@@ -1,13 +1,15 @@
 from secrets import token_hex
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+import jwt
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response,status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_db
 from app.models.models import User
-from app.repositories.user import get_user_by_email, get_user_by_id
+from app.repositories.user import get_user_by_email, get_user_by_id, increment_token_version
 from app.schemas.user import (
     LoginModel,
     TokensResponse,
@@ -20,11 +22,13 @@ from app.services.redis_session import redis_close_jwt_session
 from app.services.token import (
     create_session,
     create_token,
-    get_user_from_jwt,
     verify_token,
+    get_user_from_jwt_refresh,
 )
-from app.services.user import get_current_user
+from app.core.config import settings
 
+from app.services.user import get_current_user
+from app.core.limiter import limiter
 bearer_scheme = HTTPBearer()
 
 auth_router = APIRouter(prefix="/auth", tags=["AUTH"])
@@ -50,7 +54,6 @@ async def user_register(
     try:
         session.add(user)
         await session.commit()
-        await session.refresh(user)
         return UserResponseModel.model_validate(user)
     except IntegrityError:
         await session.rollback()
@@ -63,6 +66,8 @@ async def user_register(
 @auth_router.post("/login", status_code=status.HTTP_200_OK)
 async def login(
     form: LoginModel,
+    response: Response,
+    request: Request,
     session: AsyncSession = Depends(get_async_db),
 ) -> TokensResponse:
     user = await get_user_by_email(email=form.email, session=session)
@@ -76,7 +81,8 @@ async def login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User is not active"
         )
-    access_token, refresh_token = create_session(sub=user.id)
+   
+    access_token, refresh_token = create_session(sub=user.id, token_version=user.token_version)
     return TokensResponse(
         access_token=access_token,
         refresh_token=refresh_token,
@@ -106,25 +112,31 @@ async def release_access_token(
     # нова пара: новий session_id, старий термін сесії
     payload = verify_token(token, "refresh")
     user = await get_user_by_id(id = int(payload.get('sub')), session=session)
+    if payload.get('token_version') != user.token_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User is not authorized"
+        )
     if user is None or not user.is_active:
         raise HTTPException(
             status_code = status.HTTP_401_UNAUTHORIZED,
             detail="User is not active"
-        )
+        ) 
     new_session_id = token_hex(16)
     access_token = create_token(
         sub=payload["sub"],
         session_id=new_session_id,
         token_type="access",
         session_exp=payload["session_exp"],
+        token_version=payload.get('token_version')
     )
     refresh_token = create_token(
         sub=payload["sub"],
         session_id=new_session_id,
         token_type="refresh",
         session_exp=payload["session_exp"],
+        token_version=payload.get('token_version')
     )
-
     return TokensResponse(
         access_token=access_token,
         refresh_token=refresh_token,
@@ -141,10 +153,9 @@ async def me(user: User = Depends(get_current_user)
 @auth_router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
     request: Request,
-    credential: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    credential = Depends(bearer_scheme)
 ):
     await redis_close_jwt_session(
         redis_client=request.app.state.redis,
         token=credential.credentials,
-        token_type="refresh",
     )

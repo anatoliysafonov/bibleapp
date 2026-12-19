@@ -27,6 +27,7 @@ def create_token(
     sub: int,
     session_id: str,
     token_type: TokenType,
+    token_version: int,
     session_exp: int | None = None,
     token_expire: int | None = None,
 ) -> str:
@@ -43,18 +44,21 @@ def create_token(
         "exp": min(token_expire, session_exp),
         "session_exp": session_exp,
         "session_id": session_id,
+        "token_version": token_version,
     }
 
     secret_key = settings.access_key if token_type == "access" else settings.refresh_key
     return jwt.encode(payload, secret_key, algorithm=settings.algorithm)
 
 
-def create_session(sub: int) -> tuple[str, str]:
+def create_session(sub: int, token_version: int) -> tuple[str, str]:
     session_id = token_hex(16)
     session_exp = int(time.time()) + SESSION_TTL
 
-    access_token = create_token(sub, session_id, "access", session_exp)
-    refresh_token = create_token(sub, session_id, "refresh", session_exp)
+    access_token = create_token(sub=sub, session_id=session_id, token_type="access", 
+                                session_exp=session_exp, token_version=token_version)
+    refresh_token = create_token(sub=sub, session_id=session_id, token_type="refresh", 
+                                 session_exp=session_exp, token_version=token_version)
 
     return access_token, refresh_token
 
@@ -89,5 +93,13 @@ async def get_user_from_jwt(
     credential: HTTPAuthorizationCredentials = Depends(HTTPBearer()),
 ) -> dict:
     payload = verify_token(credential.credentials, "access")
+    await is_session_closed(request.app.state.redis, payload["session_id"])
+    return payload
+
+async def get_user_from_jwt_refresh(
+    request: Request,
+    credential: HTTPAuthorizationCredentials = Depends(HTTPBearer()),
+) -> dict:
+    payload = verify_token(credential.credentials, "refresh")
     await is_session_closed(request.app.state.redis, payload["session_id"])
     return payload

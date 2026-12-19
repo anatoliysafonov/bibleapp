@@ -12,9 +12,9 @@ DATABASEURL = URL.create(
     username = settings.username,
 )
 
-async_engine = create_async_engine(DATABASEURL, echo=False)
+async_engine = create_async_engine(DATABASEURL, echo=True)
 
-AsyncLocalSession = async_sessionmaker(bind=async_engine)
+AsyncLocalSession = async_sessionmaker(bind=async_engine, expire_on_commit=False)
 
 async def get_async_db():
     async with AsyncLocalSession() as connection:
